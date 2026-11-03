@@ -6,14 +6,14 @@
  *  |____/ \__, |\__\___|____/ \__|_|  \___|\__,_|_| |_| |_|
  *         |___/                                            
  * https://github.com/yechox/byte_stream
- * Version: 0.1.8
+ * Version: 0.1.9
  * License: MIT
  */
 
 #ifndef BYTE_STREAM_BYTE_STREAM_HPP
 #define BYTE_STREAM_BYTE_STREAM_HPP
 
-#include "byte_stream/byte_stream_types.hpp"
+#include "byte_stream_types.hpp"
 
 #include <array>
 #include <cstddef>
