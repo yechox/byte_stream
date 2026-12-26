@@ -1676,6 +1676,14 @@ private:
 
     template <typename T>
     void read_scalar_array(void* data, size_t count) const {
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 15
+        // GCC 15 can lose the array bound when vectorizing the unaligned stores.
+        const size_t available = __builtin_object_size(data, 1);
+        if (available != static_cast<size_t>(-1) && count > available / sizeof(T)) {
+            throw byte_stream_error(byte_stream_errc::count_out_of_range,
+                "byte_stream: element count exceeds fixed array size");
+        }
+#endif
         if (count == 0) {
             return;
         }

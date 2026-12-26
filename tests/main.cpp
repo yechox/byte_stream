@@ -1458,3 +1458,32 @@ TEST(ByteStreamTest, InvalidCompositeBooleanRestoresSizePrefixedCursor) {
         byte_stream::byte_stream_errc::invalid_value);
     EXPECT_EQ(s.position(), 1U);
 }
+
+TEST(ByteStreamTest, FixedScalarArrayPrefixesRespectDestinationExtent) {
+    for (auto order : {byte_stream::endian::little, byte_stream::endian::big}) {
+        byte_stream::stream input(order);
+        input.set<uint16_t>(0x1234);
+        input.set<uint16_t>(0xABCD);
+        input.set<uint16_t>(0x5678);
+        input.set<uint16_t>(0xFFFF);
+
+        auto check = [&](auto& words) {
+            input.reset_position();
+            input.get_to(words, 2);
+            EXPECT_EQ(input.position(), 4U);
+            EXPECT_EQ(words[0], 0x1234);
+            EXPECT_EQ(words[1], 0xABCD);
+            EXPECT_EQ(words[2], 42);
+
+            input.reset_position();
+            expect_byte_stream_error([&] { input.get_to(words, 4); },
+                byte_stream::byte_stream_errc::count_out_of_range);
+            EXPECT_EQ(input.position(), 0U);
+            EXPECT_EQ(words[2], 42);
+        };
+        uint16_t raw[3]{0, 0, 42};
+        std::array<uint16_t, 3> fixed{0, 0, 42};
+        check(raw);
+        check(fixed);
+    }
+}
