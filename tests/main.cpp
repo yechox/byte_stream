@@ -348,16 +348,25 @@ TEST(ByteStreamTest, ResizePreservesPrefixAndOnlyFillsNewBytes) {
     ASSERT_TRUE(stream.seek(1));
     const auto* data = stream.data();
     const auto capacity = stream.buffer().capacity();
-    stream.resize(4);
-    EXPECT_EQ(stream.buffer(), (std::vector<uint8_t>{0x12, 0x34, 0, 0}));
-    stream.resize(6, 0xAB);
-    EXPECT_EQ(stream.buffer(), (std::vector<uint8_t>{0x12, 0x34, 0, 0, 0xAB, 0xAB}));
-    stream.resize(6, 0xFF);
-    EXPECT_EQ(stream.buffer(), (std::vector<uint8_t>{0x12, 0x34, 0, 0, 0xAB, 0xAB}));
-    EXPECT_EQ(stream.position(), 1u);
-    EXPECT_EQ(stream.get_endian(), byte_stream::endian::big);
-    EXPECT_EQ(stream.data(), data);
-    EXPECT_EQ(stream.buffer().capacity(), capacity);
+    struct step {
+        size_t size;
+        uint8_t fill;
+        std::vector<uint8_t> expected;
+    };
+    const step steps[] = {
+        {4, 0, {0x12, 0x34, 0, 0}},
+        {6, 0xAB, {0x12, 0x34, 0, 0, 0xAB, 0xAB}},
+        {6, 0xFF, {0x12, 0x34, 0, 0, 0xAB, 0xAB}},
+    };
+    for (const auto& item : steps) {
+        SCOPED_TRACE(item.size);
+        stream.resize(item.size, item.fill);
+        EXPECT_EQ(stream.buffer(), item.expected);
+        EXPECT_EQ(stream.position(), 1u);
+        EXPECT_EQ(stream.get_endian(), byte_stream::endian::big);
+        EXPECT_EQ(stream.data(), data);
+        EXPECT_EQ(stream.buffer().capacity(), capacity);
+    }
     stream.clear();
     stream.resize(172);
     EXPECT_EQ(stream.buffer(), std::vector<uint8_t>(172, 0));
@@ -370,22 +379,29 @@ TEST(ByteStreamTest, ResizeClampsCursorAndPreservesCapacity) {
     stream.set_endian(byte_stream::endian::big);
     const auto capacity = stream.buffer().capacity();
     ASSERT_TRUE(stream.seek(3));
-    stream.resize(5);
-    EXPECT_EQ(stream.position(), 3u);
-    stream.resize(3);
-    EXPECT_EQ(stream.position(), 3u);
-    EXPECT_TRUE(stream.eof());
-    stream.resize(2);
-    EXPECT_EQ(stream.position(), 2u);
-    EXPECT_EQ(stream.remaining(), 0u);
-    EXPECT_EQ(stream.buffer(), std::vector<uint8_t>(2, 0xAB));
-    stream.resize(0);
-    EXPECT_TRUE(stream.empty());
-    EXPECT_EQ(stream.position(), 0u);
-    EXPECT_EQ(stream.buffer().capacity(), capacity);
-    stream.resize(8);
-    EXPECT_EQ(stream.buffer(), std::vector<uint8_t>(8, 0));
-    EXPECT_EQ(stream.get_endian(), byte_stream::endian::big);
+    struct step {
+        size_t size;
+        size_t position;
+        uint8_t expected_fill;
+    };
+    const step steps[] = {
+        {5, 3, 0xAB},
+        {3, 3, 0xAB},
+        {2, 2, 0xAB},
+        {0, 0, 0},
+        {8, 0, 0},
+    };
+    for (const auto& item : steps) {
+        SCOPED_TRACE(item.size);
+        stream.resize(item.size);
+        EXPECT_EQ(stream.position(), item.position);
+        EXPECT_EQ(stream.remaining(), item.size - item.position);
+        EXPECT_EQ(stream.eof(), item.size == item.position);
+        EXPECT_EQ(stream.empty(), item.size == 0);
+        EXPECT_EQ(stream.buffer(), std::vector<uint8_t>(item.size, item.expected_fill));
+        EXPECT_EQ(stream.buffer().capacity(), capacity);
+        EXPECT_EQ(stream.get_endian(), byte_stream::endian::big);
+    }
 }
 
 TEST(ByteStreamTest, ResizeGrowthAndOverflowPreserveState) {

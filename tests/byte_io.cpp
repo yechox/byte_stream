@@ -188,6 +188,7 @@ TEST(ByteIoTest, ExposesStableStatusNames) {
 TEST(ByteIoPropertyTest, MatchesOwningIntegerWireFormatAcrossEndianAndWidths) {
     uint64_t state = 0x9E3779B97F4A7C15ull;
     for (const auto byte_order : { byte_stream::endian::little, byte_stream::endian::big }) {
+        byte_stream::stream owning(byte_order);
         for (uint32_t width = 1; width <= sizeof(uint64_t); ++width) {
             for (std::size_t iteration = 0; iteration < 1000; ++iteration) {
                 state ^= state << 7;
@@ -198,9 +199,9 @@ TEST(ByteIoPropertyTest, MatchesOwningIntegerWireFormatAcrossEndianAndWidths) {
                 byte_stream::byte_writer writer(storage.data(), storage.size(), byte_order);
                 ASSERT_EQ(writer.write(state, width), byte_stream::byte_stream_errc::ok);
 
-                byte_stream::stream owning;
-                owning.set_endian(byte_order);
+                owning.clear();
                 owning.set(state, width);
+                ASSERT_EQ(owning.size(), width);
                 ASSERT_EQ(writer.size(), owning.size());
                 EXPECT_TRUE(std::equal(
                     storage.begin(), storage.begin() + writer.size(), owning.buffer().begin()));
