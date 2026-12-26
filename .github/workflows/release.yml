@@ -38,7 +38,7 @@ jobs:
       - name: Build and test tagged source
         run: |
           cmake --build build/release --parallel 2
-          ctest --test-dir build/release --output-on-failure
+          (cd build/release && cmake -P ../../cmake/run-tests.cmake)
       - name: Create reproducible source archives and checksums
         shell: bash
         run: |
@@ -61,7 +61,7 @@ jobs:
             -DBYTE_STREAM_BUILD_BENCHMARKS=OFF \
             -DBYTE_STREAM_WARNINGS_AS_ERRORS=ON
           cmake --build build/archive-smoke --parallel 2
-          ctest --test-dir build/archive-smoke --output-on-failure
+          (cd build/archive-smoke && cmake -P ../../cmake/run-tests.cmake)
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

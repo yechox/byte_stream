@@ -81,3 +81,12 @@ Windows 多配置输出通常位于 `build/release/benchmarks/Release/*.exe`。
 - 字节变化同步修改 DESIGN 与黄金向量，开发流程维护在本文；示例优先链接 examples 中的可编译源码。
 - 纯文档修改检查相对链接、命令与配置一致性，以及 `git diff --check`，无需构建和 benchmark。
 - 完成说明列出变更文件、主要行为、public API 与二进制编码格式的影响、测试、benchmark、回退与取舍、已知风险；未运行的验证明确标注“未运行”。
+
+## CI 验证
+
+CI 从构建目录运行 `cmake -DCONFIG=Release -P ../../cmake/run-tests.cmake`（以 build/release 为例）。
+脚本检查发现的数量、GoogleTest 和独立测试，再执行整套 CTest。空目录、仅有示例和测试失败均返回非零。
+测试和示例同时启用时会运行五个示例，basic 的两行输出必须与 README 一致。
+Linux 调试作业以全局 `-DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG` 构建测试和 GoogleTest，避免混用不同容器 ABI。
+用 `cmake -S cmake/consumer-smoke -B build/consumer` 配置独立消费者，构建后运行 consumer，检查默认接入。
+Coverage 作业在摘要和 HTML 报告中展示 include 下的行、分支覆盖率，报告保留 14 天。

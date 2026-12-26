@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   coverage:
-    name: GCC line coverage
+    name: GCC line and branch coverage
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,13 +28,15 @@ jobs:
       - name: Build
         run: cmake --build --preset coverage --parallel 2
       - name: Test
-        run: ctest --preset coverage
+        working-directory: build/coverage
+        run: cmake -DCONFIG=Debug -P ../../cmake/run-tests.cmake
       - name: Capture project coverage
+        shell: bash
         run: |
-          lcov --capture --directory build/coverage --output-file coverage-all.info --ignore-errors mismatch
-          lcov --extract coverage-all.info '${{ github.workspace }}/include/*' --output-file coverage.info --ignore-errors unused
-          lcov --list coverage.info
-          genhtml coverage.info --output-directory coverage-html
+          lcov --branch-coverage --capture --directory build/coverage --output-file coverage-all.info --ignore-errors mismatch
+          lcov --branch-coverage --extract coverage-all.info '${{ github.workspace }}/include/*' --output-file coverage.info --ignore-errors unused
+          lcov --branch-coverage --summary coverage.info 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          genhtml --branch-coverage coverage.info --output-directory coverage-html
       - name: Upload HTML report
         uses: actions/upload-artifact@v7
         with:

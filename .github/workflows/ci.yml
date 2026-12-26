@@ -35,7 +35,8 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure
+        working-directory: build
+        run: cmake -DCONFIG=Release -P ../cmake/run-tests.cmake
 
   gcc9:
     name: GCC 9 / C++17 compatibility
@@ -62,7 +63,8 @@ jobs:
       - name: Build
         run: cmake --build build/gcc9 --parallel 2
       - name: Test
-        run: ctest --test-dir build/gcc9 --output-on-failure
+        working-directory: build/gcc9
+        run: cmake -DCONFIG=Release -P ../../cmake/run-tests.cmake
 
   sanitizers:
     name: Clang ASan / UBSan
@@ -88,7 +90,26 @@ jobs:
       - name: Build
         run: cmake --build build/sanitizers --parallel 2
       - name: Test
-        run: ctest --test-dir build/sanitizers --output-on-failure
+        working-directory: build/sanitizers
+        run: cmake -DCONFIG=Debug -P ../../cmake/run-tests.cmake
+
+  debug-stl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build library tests and GoogleTest with matching debug iterators
+        run: |
+          cmake -S . -B build/debug-stl -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG -DBYTE_STREAM_BUILD_BENCHMARKS=OFF
+          cmake --build build/debug-stl --parallel 2
+      - name: Test
+        working-directory: build/debug-stl
+        run: cmake -DCONFIG=Debug -P ../../cmake/run-tests.cmake
+      - name: Build standalone consumer
+        run: |
+          cmake -S cmake/consumer-smoke -B build/consumer
+          cmake --build build/consumer
+          ./build/consumer/consumer
 
   embedded-cross-compile:
     name: ${{ matrix.name }} / no exceptions / no RTTI

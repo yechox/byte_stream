@@ -17,3 +17,11 @@ byte_stream_configure_development_target(byte_stream_fixed_buffer)
 add_executable(byte_stream_packed_record packed_record.cpp)
 target_link_libraries(byte_stream_packed_record PRIVATE byte_stream::byte_stream)
 byte_stream_configure_development_target(byte_stream_packed_record)
+
+if(BYTE_STREAM_BUILD_TESTS)
+    add_test(NAME example_basic COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:byte_stream_basic> -P ${CMAKE_CURRENT_SOURCE_DIR}/check_basic.cmake)
+    foreach(example custom_protocol macro_generated fixed_buffer packed_record)
+        add_test(NAME example_${example} COMMAND byte_stream_${example})
+    endforeach()
+endif()
