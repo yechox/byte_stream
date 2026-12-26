@@ -159,6 +159,7 @@ Both versions encode the same 41 bytes. The first three fields occupy 1, 4, and 
 ## Errors, ownership, and allocation-free I/O
 
 `stream` owns its buffer. I/O errors throw `byte_stream_error`; use `code()` for the error category.
+`get_to_with_size` restores the read position on failure. Element-wise decoding can leave partial results even in a `std::vector`.
 Allocation failures follow standard container behavior. Failed composite reads/writes may leave partial
 results. Use `set_atomic`, `get_atomic<T>`, `get_to_atomic`, or `get_to_with_size_atomic` for rollback;
 atomic destination reads require default construction and `noexcept` swapping.

@@ -1376,3 +1376,69 @@ TEST(HexConversion, RoundTripsEveryByteInEveryOutputFormat) {
         }
     }
 }
+
+TEST(ByteStreamTest, BulkTruncationPreservesDestinationAtNonzeroPosition) {
+    for (auto order : { byte_stream::endian::little, byte_stream::endian::big }) {
+        auto check = [order](const char* hex, const auto& original) {
+            byte_stream::stream s(byte_stream::stream::from_hex(hex));
+            s.set_endian(order);
+            ASSERT_TRUE(s.seek(1));
+            auto value = original;
+            expect_byte_stream_error([&] { s.get_to_with_size(value, 2); },
+                byte_stream::byte_stream_errc::insufficient_data);
+            EXPECT_EQ(s.position(), 1U);
+            EXPECT_EQ(value, original);
+        };
+        check("ff 02 01", std::vector<uint8_t>{ 9 });
+        check("ff 02 01 00 02", std::vector<uint16_t>{ 999 });
+    }
+}
+
+TEST(ByteStreamTest, SizeLimitIsInclusiveAndCheckedBeforeMutation) {
+    byte_stream::stream s(byte_stream::stream::from_hex("ff 00 02 01 02 03"));
+    ASSERT_TRUE(s.seek(1));
+    std::vector<uint8_t> value{ 9 };
+    s.get_to_with_size(value, 0);
+    EXPECT_TRUE(value.empty());
+    EXPECT_EQ(s.position(), 2U);
+    s.get_to_with_size(value, 2);
+    const std::vector<uint8_t> expected{ 1, 2 };
+    EXPECT_EQ(value, expected);
+    EXPECT_EQ(s.position(), 5U);
+    expect_byte_stream_error([&] { s.get_to_with_size(value, 2); },
+        byte_stream::byte_stream_errc::count_out_of_range);
+    EXPECT_EQ(value, expected);
+    EXPECT_EQ(s.position(), 5U);
+}
+
+TEST(ByteStreamTest, CompositeTruncationRespectsEachReadGuarantee) {
+    using bytes = std::vector<std::pair<uint8_t, uint8_t>>;
+    const bytes original{ { 9, 9 } };
+    auto value = original;
+    byte_stream::stream s(byte_stream::stream::from_hex("ff 02 01 02 03"));
+    constexpr auto insufficient = byte_stream::byte_stream_errc::insufficient_data;
+    ASSERT_TRUE(s.seek(1));
+    expect_byte_stream_error([&] { s.get_to_with_size_atomic(value, 2); }, insufficient);
+    EXPECT_EQ(s.position(), 1U);
+    EXPECT_EQ(value, original);
+
+    expect_byte_stream_error([&] { s.get_to_with_size(value, 2); }, insufficient);
+    EXPECT_EQ(s.position(), 1U);
+
+    ASSERT_TRUE(s.seek(2));
+    value = original;
+    expect_byte_stream_error([&] { s.get_to_atomic(value, 2); }, insufficient);
+    EXPECT_EQ(s.position(), 2U);
+    EXPECT_EQ(value, original);
+    expect_byte_stream_error([&] { s.get_to(value, 2); }, insufficient);
+    // Ordinary element-wise reads do not guarantee rollback of either state.
+}
+
+TEST(ByteStreamTest, InvalidCompositeBooleanRestoresSizePrefixedCursor) {
+    byte_stream::stream s(byte_stream::stream::from_hex("ff 02 07 01 08 02"));
+    ASSERT_TRUE(s.seek(1));
+    std::vector<std::pair<uint8_t, bool>> value;
+    expect_byte_stream_error([&] { s.get_to_with_size(value, 2); },
+        byte_stream::byte_stream_errc::invalid_value);
+    EXPECT_EQ(s.position(), 1U);
+}

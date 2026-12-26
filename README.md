@@ -155,6 +155,7 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 ## 错误、所有权与零分配
 
 `stream` 拥有 buffer，读写错误抛出 `byte_stream_error`，用 `code()` 获取错误类别；分配失败遵循标准容器行为。
+`get_to_with_size` 失败会恢复读取位置。逐元素解码时，即使目标是 `std::vector`，也可能已写入部分元素。
 普通复合读写失败可能留下部分结果。需要回滚时使用 `set_atomic`、`get_atomic<T>`、
 `get_to_atomic` 或 `get_to_with_size_atomic`；目标原子读取要求默认构造和 `noexcept` 交换。
 直接传入的标准容器保留其分配器。自定义包装类型须自行保证成员能与临时对象的对应成员安全交换。
