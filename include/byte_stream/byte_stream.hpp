@@ -284,6 +284,17 @@ struct is_dynamic_container
     : std::integral_constant<bool,
           is_container<T>::value && !is_std_array<T>::value> {};
 
+template <typename T, typename = void>
+struct has_atomic_allocator : std::false_type {};
+
+template <typename T>
+struct has_atomic_allocator<T, std::void_t<
+    typename T::allocator_type,
+    decltype(std::declval<const T&>().get_allocator())>>
+    : std::conjunction<is_dynamic_container<T>,
+          std::is_same<typename T::allocator_type, decltype(std::declval<const T&>().get_allocator())>,
+          std::is_constructible<T, typename T::allocator_type>> {};
+
 template <typename T>
 struct variant_has_unframed_dynamic_container : std::false_type {};
 
@@ -1286,12 +1297,23 @@ private:
         static_assert(std::is_nothrow_swappable_v<T>,
             "atomic byte_stream reads require a nothrow-swappable destination type");
 
-        T decoded{};
-        read_transaction([&reader, &decoded] {
-            reader(decoded);
-        });
-        using std::swap;
-        swap(value, decoded);
+        const auto decode_and_swap = [&](T& decoded) {
+            read_transaction([&reader, &decoded] {
+                reader(decoded);
+            });
+            using std::swap;
+            swap(value, decoded);
+        };
+
+        if constexpr (detail::has_atomic_allocator<T>::value) {
+            // 非传播分配器必须相等才能交换容器。
+            T decoded(value.get_allocator());
+            decode_and_swap(decoded);
+        }
+        else {
+            T decoded{};
+            decode_and_swap(decoded);
+        }
     }
 
     void append_bytes(const void* data, size_t size) {

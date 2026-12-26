@@ -162,6 +162,8 @@ Both versions encode the same 41 bytes. The first three fields occupy 1, 4, and 
 Allocation failures follow standard container behavior. Failed composite reads/writes may leave partial
 results. Use `set_atomic`, `get_atomic<T>`, `get_to_atomic`, or `get_to_with_size_atomic` for rollback;
 atomic destination reads require default construction and `noexcept` swapping.
+Standard containers passed directly retain their allocators. Custom wrappers must ensure that their
+members can safely swap with the corresponding members of the temporary object.
 
 For fixed buffers, use `byte_io.hpp`: operations are `noexcept` and return `byte_stream_errc`, with `ok`
 indicating success. The caller owns the storage; `byte_reader::read(T&)` requires an aligned destination.

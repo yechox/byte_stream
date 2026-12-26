@@ -1,5 +1,6 @@
 add_executable(byte_stream_performance
     performance.cpp
+    performance_atomic.cpp
     performance_bulk.cpp
     performance_custom.cpp
     performance_packed.cpp

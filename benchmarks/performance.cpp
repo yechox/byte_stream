@@ -9,6 +9,7 @@ volatile uint64_t sink = 0;
 
 void benchmark_raw_payload();
 void benchmark_scalar_vector();
+void benchmark_atomic_reads();
 void benchmark_integral_records();
 void benchmark_compact_records();
 void benchmark_complex_protocol();
@@ -37,6 +38,7 @@ int main(int argc, char** argv) {
     bench::print_header("byte_stream performance benchmark");
     bench::benchmark_raw_payload();
     bench::benchmark_scalar_vector();
+    bench::benchmark_atomic_reads();
     bench::benchmark_integral_records();
     bench::benchmark_compact_records();
     bench::benchmark_complex_protocol();
