@@ -67,6 +67,12 @@ python3 benchmarks/compare.py baseline.csv current.csv --max-regression-percent 
 
 performance 每项预热一次、采样七次，报告中位数/范围；coverage 覆盖边界场景，不提供稳定阈值。
 compare.py 要求同名指标集合一致；新增指标应单独报告，再比较共同指标。
+比较器报告指标数量和每项变化。退出码 `0` 表示所有回退均未超过阈值（含相等），`1` 表示至少一项超过阈值，
+`2` 表示输入或参数无效。仅表头、缺失值、空名、重复名、非正或非有限耗时以及指标集合差异均不能通过。
+运行 `python3 benchmarks/test_compare.py` 验证这些边界。用 `python3 benchmarks/compare.py baseline.csv baseline.csv`
+检查采样文件可读性，自比较不能评估性能变化。CI 的 benchmark-smoke 制品包含原始 CSV、coverage 输出、
+环境与编译命令，保留 14 天。本地评审也应将这些信息与测量结果一起保存，避免向 CSV 写入额外说明行。
+
 Windows 多配置输出通常位于 `build/release/benchmarks/Release/*.exe`。
 
 同机、同编译器/选项/频率策略下多次采样，报告主机、构建类型、中位数或区间。

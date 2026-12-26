@@ -163,7 +163,26 @@ jobs:
           -DBYTE_STREAM_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build build/benchmark --parallel 2
-      - name: Run benchmarks
+      - name: Check comparison tool and benchmark output
+        shell: bash
         run: |
-          ./build/benchmark/benchmarks/byte_stream_performance --csv
-          ./build/benchmark/benchmarks/byte_stream_coverage_benchmark
+          python3 benchmarks/test_compare.py
+          mkdir results
+          {
+            uname -a
+            lscpu
+            c++ --version
+            grep -E '^CMAKE_(BUILD_TYPE|CXX_FLAGS[^:]*):' build/benchmark/CMakeCache.txt
+            echo "performance: 1 warm-up, 7 samples, median/min/max"
+            echo "coverage: smoke only"
+          } > results/environment.txt
+          cp build/benchmark/compile_commands.json results/
+          ./build/benchmark/benchmarks/byte_stream_performance --csv > results/performance.csv
+          python3 benchmarks/compare.py results/performance.csv results/performance.csv
+          ./build/benchmark/benchmarks/byte_stream_coverage_benchmark | tee results/coverage.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-smoke
+          path: results/
+          if-no-files-found: error
+          retention-days: 14
