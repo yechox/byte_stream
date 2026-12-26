@@ -5,14 +5,7 @@
 仅头文件的 C++17 二进制协议编解码库，无第三方运行时依赖，面向 Windows/Linux 和嵌入式 Linux。
 支持大小端、非标准整数宽度、compact 整数、标准容器，以及宏/ADL/codec 自定义类型。
 
-## 接入
-
-将 `include` 加入头文件搜索路径，或使用 CMake 3.16+：
-
-```cmake
-add_subdirectory(byte_stream)
-target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
-```
+## 选择接口
 
 | 头文件 | 用途 |
 | --- | --- |
@@ -20,7 +13,32 @@ target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
 | `byte_stream/byte_io.hpp` | 非持有、零分配的 `byte_reader` / `byte_writer` / `byte_view`，支持禁用异常 |
 | `byte_stream/byte_stream_utils.hpp` | 独立的数据转义和反转义工具 |
 
-## 基本读写
+固定缓冲区或禁用异常的项目可以直接从 [fixed_buffer.cpp](examples/fixed_buffer.cpp) 开始。下面用 `stream` 演示读写。
+
+## 接入
+
+将 `include` 加入头文件搜索路径即可。使用 CMake 3.16+ 时，假设库位于子目录 `byte_stream/`，在创建应用目标 `your_target` 后添加以下配置。
+
+```cmake
+add_subdirectory(byte_stream)
+target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
+```
+
+## 读写一条 6 字节报文
+
+在仓库根目录用 GCC 编译并运行 [basic.cpp](examples/basic.cpp)。
+
+```bash
+g++ -std=c++17 -Iinclude examples/basic.cpp -o basic
+./basic
+```
+
+```text
+encoded: 01 34 12 c3 b2 a1
+version=0x1 sequence=0x1234 device_id=0xa1b2c3
+```
+
+报文按顺序写入版本号、序列号和设备 ID。下面的简化版用返回值检查解码结果。
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
@@ -28,16 +46,24 @@ target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
 
 int main() {
     byte_stream::stream s;
+    s.set<uint8_t>(0x01);
     s.set<uint16_t>(0x1234);
     s.set<uint32_t>(0xA1B2C3, 3);
+
+    const auto version = s.get<uint8_t>();
     const auto sequence = s.get<uint16_t>();
-    const auto tag = s.get<uint32_t>(3);
-    return sequence == 0x1234 && tag == 0xA1B2C3 ? 0 : 1;
+    const auto device_id = s.get<uint32_t>(3);
+    return version == 1 && sequence == 0x1234 && device_id == 0xA1B2C3 ? 0 : 1;
 }
 ```
 
-默认小端，上例字节为 `34 12 c3 b2 a1`。用 `stream(endian::big)` 或 `set_endian()` 选择大端；
-切换只影响后续操作。`n` 对整数/枚举表示字节数，对数组/容器表示元素数量。
+- **字段宽度**。设备 ID 用 `uint32_t` 保存，协议只占 3 字节，所以读写两端都传 `3`。默认小端，`0xA1B2C3` 编码为 `c3 b2 a1`。
+- **读取位置**。`set` 追加字节，读取位置仍为 0。三次 `get` 后位置依次为 1、3、6。要重读整条报文，调用 `s.reset_position()`。
+- **大端协议**。将声明改为 `byte_stream::stream s(byte_stream::endian::big);`，结果为 `01 12 34 a1 b2 c3`。中途调用 `s.set_endian(byte_stream::endian::big)` 只影响后续操作。
+
+## 常用操作速查
+
+宽度参数 `n` 对整数和枚举表示字节数，对数组和容器表示元素个数。
 
 | 操作 | 用法 |
 | --- | --- |
@@ -56,7 +82,7 @@ int main() {
 
 `set(container)` 不隐式写入长度，动态容器使用 `get_to(container, count)` 读取。
 C 数组和 `std::array` 默认读写完整长度，也可指定前 N 个元素。
-自带长度的字段使用下面的接口，并给解码指定上限：
+下面的字段自带长度，编码为 `02 34 12 78 56`。开头的 `02` 表示两个元素，解码上限 `1024` 也按元素计数。
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
@@ -64,7 +90,7 @@ C 数组和 `std::array` 默认读写完整长度，也可指定前 N 个元素�
 
 int main() {
     byte_stream::stream s;
-    std::vector<uint16_t> values{1, 2, 3}, decoded;
+    std::vector<uint16_t> values{0x1234, 0x5678}, decoded;
     s.set_with_size(values);
     s.get_to_with_size(decoded, 1024);
     return decoded == values ? 0 : 1;
@@ -75,22 +101,20 @@ int main() {
 `variant` 中的动态容器必须用 `length_prefixed<Container, MaxCount>` 包装；
 各类型的字节规则集中在 [DESIGN.md](DESIGN.md#wire-format)。
 
-## 自定义类型与 packed 结构体
+## 自定义类型
 
-宏放在类型所在命名空间，按字段顺序编码；同一宏支持普通结构体和 packed 标量/C 标量数组：
+将宏放在类型所在的命名空间，按协议规定的顺序列出字段。
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
 #include <cstdint>
 
-#pragma pack(push, 1)
 struct SampleRecord {
     uint8_t tag{};
     uint32_t sequence{};
     float reading{};
     uint8_t bytes[32]{};
 };
-#pragma pack(pop)
 
 BYTE_STREAM_DEFINE_TYPE_NON_INTRUSIVE(SampleRecord, tag, sequence, reading, bytes)
 
@@ -126,10 +150,7 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 }
 ```
 
-标量按值写入、通过返回值赋值读取，不把 packed 成员传为普通标量引用。
-`reading` 是普通浮点字段；`bytes` 默认读写全部 32 字节，整条记录编码为 41 字节。
-多字节 packed C 数组在手写代码中应逐元素按值处理，或交给宏。
-嵌套对象、`std::array` 和标准容器仍须满足自身对齐要求；详见 [对齐契约](DESIGN.md#packed-alignment)。
+两种写法的编码结果相同。前三个字段分别占 1、4、4 字节，数组默认写入全部 32 字节，共 41 字节。
 
 ## 错误、所有权与零分配
 
@@ -142,7 +163,7 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 
 ## 示例与开发
 
-- [基础读写](examples/basic.cpp)、[手写协议](examples/custom_protocol.cpp)、[类型宏](examples/macro_generated.cpp)、[packed 示例](examples/packed_record.cpp)。
+- [基础读写](examples/basic.cpp)、[手写协议](examples/custom_protocol.cpp)、[类型宏](examples/macro_generated.cpp)。
 - [行为与二进制编码格式约定](DESIGN.md)：所有权、失败语义、分配、对齐和编码规则。
 - [贡献指南](CONTRIBUTING.md)：构建、测试、benchmark 和修改要求。
 

@@ -6,14 +6,7 @@ A header-only C++17 binary protocol codec with no third-party runtime dependenci
 Windows/Linux and embedded Linux. Supports both byte orders, nonstandard integer widths,
 compact integers, standard containers, and custom types through macros, ADL, or codecs.
 
-## Integration
-
-Add `include` to your header search path, or use CMake 3.16+:
-
-```cmake
-add_subdirectory(byte_stream)
-target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
-```
+## Choose an interface
 
 | Header | Purpose |
 | --- | --- |
@@ -21,7 +14,32 @@ target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
 | `byte_stream/byte_io.hpp` | Non-owning, allocation-free `byte_reader` / `byte_writer` / `byte_view`; supports disabled exceptions |
 | `byte_stream/byte_stream_utils.hpp` | Independent byte escaping and unescaping utilities |
 
-## Basic I/O
+For fixed buffers or builds without exceptions, start with [fixed_buffer.cpp](examples/fixed_buffer.cpp). The walkthrough below uses `stream`.
+
+## Integration
+
+Add `include` to your header search path, or place the library in a `byte_stream/` subdirectory and add the following after defining your application target `your_target` (CMake 3.16+).
+
+```cmake
+add_subdirectory(byte_stream)
+target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
+```
+
+## Encode and decode a 6-byte message
+
+From the repository root, build and run [basic.cpp](examples/basic.cpp) with GCC.
+
+```bash
+g++ -std=c++17 -Iinclude examples/basic.cpp -o basic
+./basic
+```
+
+```text
+encoded: 01 34 12 c3 b2 a1
+version=0x1 sequence=0x1234 device_id=0xa1b2c3
+```
+
+The message contains a version, a sequence number, and a device ID, in that order. Here is the core of the example.
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
@@ -29,17 +47,24 @@ target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
 
 int main() {
     byte_stream::stream s;
+    s.set<uint8_t>(0x01);
     s.set<uint16_t>(0x1234);
     s.set<uint32_t>(0xA1B2C3, 3);
+
+    const auto version = s.get<uint8_t>();
     const auto sequence = s.get<uint16_t>();
-    const auto tag = s.get<uint32_t>(3);
-    return sequence == 0x1234 && tag == 0xA1B2C3 ? 0 : 1;
+    const auto device_id = s.get<uint32_t>(3);
+    return version == 1 && sequence == 0x1234 && device_id == 0xA1B2C3 ? 0 : 1;
 }
 ```
 
-The default is little-endian; the example produces `34 12 c3 b2 a1`. Use `stream(endian::big)` or
-`set_endian()` for big-endian. Switching affects subsequent operations only.
-`n` means bytes for integers/enums and elements for arrays/containers.
+- **Field width**. The device ID fits in a `uint32_t` but occupies 3 bytes on the wire. Pass `3` on both write and read. The default little-endian order encodes `0xA1B2C3` as `c3 b2 a1`.
+- **Read position**. Appending with `set` leaves the read position at 0. The three calls to `get` advance it to 1, 3, and 6. Call `s.reset_position()` to read the message again.
+- **Big-endian protocols**. Declare `byte_stream::stream s(byte_stream::endian::big);` to produce `01 12 34 a1 b2 c3`. Calling `s.set_endian(byte_stream::endian::big)` midway affects subsequent operations only.
+
+## Quick reference
+
+For integers and enums, `n` counts bytes. For arrays and containers, it counts elements.
 
 | Operation | Usage |
 | --- | --- |
@@ -58,7 +83,8 @@ The default is little-endian; the example produces `34 12 c3 b2 a1`. Use `stream
 
 `set(container)` does not add a length; read dynamic containers with `get_to(container, count)`.
 C arrays and `std::array` use their full extent by default, or an explicit count for the first N elements.
-For a length-prefixed field, use these APIs and supply a decoding limit:
+The length-prefixed example below encodes to `02 34 12 78 56`. The prefix `02` counts two elements.
+The decoding limit of `1024` also counts elements.
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
@@ -66,7 +92,7 @@ For a length-prefixed field, use these APIs and supply a decoding limit:
 
 int main() {
     byte_stream::stream s;
-    std::vector<uint16_t> values{1, 2, 3}, decoded;
+    std::vector<uint16_t> values{0x1234, 0x5678}, decoded;
     s.set_with_size(values);
     s.get_to_with_size(decoded, 1024);
     return decoded == values ? 0 : 1;
@@ -77,23 +103,20 @@ Sequential containers, `optional`, smart pointers, `pair`, `tuple`, and `variant
 Dynamic containers inside a `variant` must use `length_prefixed<Container, MaxCount>`.
 See [DESIGN.md](DESIGN.md#wire-format) (Chinese) for each type's binary encoding.
 
-## Custom types and packed structures
+## Custom types
 
-Place the macro in the type's namespace. It encodes fields in order and handles both ordinary
-structures and packed scalar/C scalar array members:
+Place the macro in the same namespace as the type. List the fields in the order they appear on the wire.
 
 ```cpp
 #include "byte_stream/byte_stream.hpp"
 #include <cstdint>
 
-#pragma pack(push, 1)
 struct SampleRecord {
     uint8_t tag{};
     uint32_t sequence{};
     float reading{};
     uint8_t bytes[32]{};
 };
-#pragma pack(pop)
 
 BYTE_STREAM_DEFINE_TYPE_NON_INTRUSIVE(SampleRecord, tag, sequence, reading, bytes)
 
@@ -131,12 +154,7 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 }
 ```
 
-Scalar writes take values, and scalar reads return values for assignment, avoiding ordinary references
-to packed scalar members. `reading` is an ordinary floating-point field;
-`bytes` uses all 32 bytes by default, giving a 41-byte encoded record.
-Handwritten codecs should process packed multibyte C arrays as indexed scalar values, or use macros.
-Nested objects, `std::array`, and standard containers must still satisfy their own alignment requirements;
-see the [alignment contract](DESIGN.md#packed-alignment) (Chinese).
+Both versions encode the same 41 bytes. The first three fields occupy 1, 4, and 4 bytes, and the array contributes all 32 bytes.
 
 ## Errors, ownership, and allocation-free I/O
 
@@ -151,7 +169,7 @@ See the [fixed-buffer example](examples/fixed_buffer.cpp).
 
 ## Examples and development
 
-- [Basic I/O](examples/basic.cpp), [handwritten protocol](examples/custom_protocol.cpp), [macros](examples/macro_generated.cpp), [packed payload](examples/packed_record.cpp).
+- [Basic I/O](examples/basic.cpp), [handwritten protocol](examples/custom_protocol.cpp), [macros](examples/macro_generated.cpp).
 - [Behavior and binary encoding format](DESIGN.md) (Chinese): ownership, failure semantics, allocation, alignment, and encoding rules.
 - [Contributing](CONTRIBUTING.md) (Chinese): builds, tests, benchmarks, and change requirements.
 
