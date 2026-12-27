@@ -2,21 +2,19 @@
 
 [Simplified Chinese](README.md) | **English**
 
-A header-only C++17 binary protocol codec with no third-party runtime dependencies, targeting
-Windows/Linux and embedded Linux. Supports both byte orders, nonstandard integer widths,
-compact integers, standard containers, and custom types through macros, ADL, or codecs.
+[![CI](https://github.com/yechox/byte_stream/actions/workflows/ci.yml/badge.svg)](https://github.com/yechox/byte_stream/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/yechox/byte_stream)](https://github.com/yechox/byte_stream/releases)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)](https://en.cppreference.com/w/cpp/17)
+![Header Only](https://img.shields.io/badge/header--only-yes-brightgreen)
+[![License](https://img.shields.io/github/license/yechox/byte_stream)](LICENSE)
 
-[Changelog](CHANGELOG.en.md)
+`byte_stream` is a header-only C++17 binary protocol library with no third-party runtime dependencies. Use it for device communication, serial messages, and binary files on Windows, Linux, and embedded Linux.
 
-## Choose an interface
+- **Control the wire format.** Choose byte order, integer widths, field order, and compact integer encoding.
+- **Reuse C++ types.** Encode standard containers and adapt existing structs with macros, ADL, or codecs.
+- **Choose storage and error handling.** Use atomic operations for rollback on a dynamic buffer or use fixed storage without allocations or exceptions.
 
-| Header | Purpose |
-| --- | --- |
-| `byte_stream/byte_stream.hpp` | Owning `stream`, containers and custom types; errors reported as exceptions |
-| `byte_stream/byte_io.hpp` | Non-owning, allocation-free `byte_reader` / `byte_writer` / `byte_view`; supports disabled exceptions |
-| `byte_stream/byte_stream_utils.hpp` | Independent byte escaping and unescaping utilities |
-
-For fixed buffers or builds without exceptions, start with [fixed_buffer.cpp](examples/fixed_buffer.cpp). The walkthrough below uses `stream`.
+[Changelog](CHANGELOG.en.md) · [Integration](#integration) · [Quick start](#quick-start) · [Reference](#quick-reference) · [Containers](#containers) · [Custom types](#custom-types) · [Fixed buffers](#fixed-buffers) · [Errors](#error-handling) · [Byte utilities](#byte-utilities)
 
 ## Integration
 
@@ -29,7 +27,25 @@ add_subdirectory(byte_stream)
 target_link_libraries(your_target PRIVATE byte_stream::byte_stream)
 ```
 
-## Encode and decode a 6-byte message
+## Choose an interface
+
+| Header | Purpose |
+| --- | --- |
+| `byte_stream/byte_stream.hpp` | Owning `stream`, containers and custom types; errors reported as exceptions |
+| `byte_stream/byte_io.hpp` | `byte_reader` / `byte_writer` borrow fixed storage and return error codes. Use scalars, compact integers, raw bytes and views without allocations or exceptions |
+| `byte_stream/byte_stream_utils.hpp` | Independent byte escaping and unescaping utilities |
+
+For fixed buffers or builds without exceptions, start with [fixed_buffer.cpp](examples/fixed_buffer.cpp). The walkthrough below uses `stream`.
+
+## Quick start
+
+This 6-byte message carries three fields. Offsets start at zero.
+
+| Offset | Field | Type | Little-endian bytes | Big-endian bytes |
+| --- | --- | --- | --- | --- |
+| 0 | Version | `uint8_t` | `01` | `01` |
+| 1 | Sequence | `uint16_t` | `34 12` | `12 34` |
+| 3 | Device ID | `uint32_t` | `c3 b2 a1` | `a1 b2 c3` |
 
 From the repository root, build and run [basic.cpp](examples/basic.cpp) with GCC.
 
@@ -103,6 +119,13 @@ int main() {
 }
 ```
 
+| Write | Little-endian bytes | Read |
+| --- | --- | --- |
+| `s.set(values)` | `34 12 78 56` | `s.get_to(decoded, 2)` |
+| `s.set_with_size(values)` | `02 34 12 78 56` | `s.get_to_with_size(decoded, 1024)` |
+
+For external input, set a protocol-specific element limit and validate versions and field values.
+
 Sequential containers, `optional`, smart pointers, `pair`, `tuple`, and `variant` are supported.
 Dynamic containers inside a `variant` must use `length_prefixed<Container, MaxCount>`.
 See [DESIGN.md](DESIGN.md#wire-format) (Chinese) for each type's binary encoding.
@@ -160,26 +183,158 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 
 Both versions encode the same 41 bytes. The first three fields occupy 1, 4, and 4 bytes, and the array contributes all 32 bytes.
 
-## Errors, ownership, and allocation-free I/O
+### Exact parsing
 
-`stream` owns its buffer. I/O errors throw `byte_stream_error`; use `code()` for the error category.
-`get_to_with_size` restores the read position on failure. Element-wise decoding can leave partial results even in a `std::vector`.
-Allocation failures follow standard container behavior. Failed composite reads/writes may leave partial
-results. Use `set_atomic`, `get_atomic<T>`, `get_to_atomic`, or `get_to_with_size_atomic` for rollback;
-atomic destination reads require default construction and `noexcept` swapping.
-Standard containers passed directly retain their allocators. Custom wrappers must ensure that their
-members can safely swap with the corresponding members of the temporary object.
+Use `get<T>()` for successive objects. For a single complete message, `parse<T>()` rejects truncation and trailing bytes. The device ID below takes three bytes on the wire. Struct padding is omitted.
 
-Use `get<bool>()` for strict boolean fields. For compatibility, `get_compact<bool>()` treats nonzero compact uint8 values as true.
-For fixed buffers, use `byte_io.hpp`: operations are `noexcept` and return `byte_stream_errc`, with `ok`
-indicating success. The caller owns the storage; `byte_reader::read(T&)` requires an aligned destination.
-See the [fixed-buffer example](examples/fixed_buffer.cpp).
+```cpp
+#include "byte_stream/byte_stream.hpp"
+#include <cstdint>
+
+struct SensorPacket {
+    uint8_t version{};
+    uint32_t device_id{};
+    uint16_t temperature{};
+    uint16_t humidity{};
+};
+
+BYTE_STREAM_DEFINE_TYPE_NON_INTRUSIVE(
+    SensorPacket, version, (device_id, 3), temperature, humidity)
+
+int main() {
+    byte_stream::stream s;
+    s.set(SensorPacket{1, 0xA1B2C3, 230, 650});
+    const auto p = byte_stream::stream::parse<SensorPacket>(s.buffer());
+    return s.size() == 8 && p.version == 1 && p.device_id == 0xA1B2C3 &&
+           p.temperature == 230 && p.humidity == 650 ? 0 : 1;
+}
+```
+
+## Fixed buffers
+
+[This example](examples/fixed_buffer.cpp) uses a local array. `writer.view()` covers only the written bytes. Scalar operations are `noexcept` and return `ok` on success. A failed operation leaves its cursor and scalar destination unchanged.
+
+```cpp
+#include "byte_stream/byte_io.hpp"
+
+#include <array>
+#include <cstdint>
+
+int main() {
+    std::array<uint8_t, 32> storage{};
+    byte_stream::byte_writer writer(storage.data(), storage.size());
+    if (writer.write<uint16_t>(0x1234) != byte_stream::byte_stream_errc::ok ||
+        writer.write<uint32_t>(0x00A1B2C3, 3) != byte_stream::byte_stream_errc::ok) {
+        return 1;
+    }
+
+    byte_stream::byte_reader reader(writer.view());
+    uint16_t sequence = 0;
+    uint32_t device_id = 0;
+    if (reader.read(sequence) != byte_stream::byte_stream_errc::ok ||
+        reader.read(device_id, 3) != byte_stream::byte_stream_errc::ok) {
+        return 2;
+    }
+    return sequence == 0x1234 && device_id == 0x00A1B2C3 ? 0 : 3;
+}
+```
+
+## Error handling
+
+`stream` reports codec errors with `byte_stream_error`, derived from `std::runtime_error`. Branch on `code()` and use `what()` for diagnostics. Allocation failures and exceptions from custom codecs can propagate directly.
+
+### Handling truncated input
+
+In the [atomic read example](examples/atomic_read.cpp), `02` announces two `uint16_t` values but only one follows. After catching the expected error, the example checks that the position is still 0 and the destination still holds `{42}`.
+
+```cpp
+#include "byte_stream/byte_stream.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+int main() {
+    using namespace byte_stream;
+    stream s(stream::from_hex("02 34 12"));
+    std::vector<std::uint16_t> values{42};
+
+    try {
+        s.get_to_with_size_atomic(values, 1024);
+    } catch (const byte_stream_error& e) {
+        if (e.code() != byte_stream_errc::insufficient_data) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
+        return s.position() == 0 && values == std::vector<std::uint16_t>{42} ? 0 : 2;
+    }
+    return 3;
+}
+```
+
+### Common error codes
+
+| [Code](include/byte_stream/byte_stream_types.hpp) | Meaning |
+| --- | --- |
+| `insufficient_data` | Too few input bytes |
+| `insufficient_space` | Too little output space |
+| `invalid_size` | Invalid width or length |
+| `invalid_value` | Invalid field value |
+| `missing_element_count` | Missing dynamic container count |
+| `non_canonical_encoding` | Noncanonical encoding |
+
+Use `get<bool>()` to enforce `00` or `01`. On `stream`, `get_compact<bool>()` treats any nonzero value as true.
+
+### State after failure
+
+| Operation | On composite codec failure |
+| --- | --- |
+| `set` | Some fields may have been appended |
+| `set_atomic`, `set_with_size` | Restores length only, leaving any edits to old bytes intact |
+| `get`, `get_to` | Cursor may advance or destination may change |
+| `get_atomic<T>` | Restores cursor |
+| `get_to_with_size` | Restores cursor, but element reads may have changed the destination |
+| `get_to_atomic`, `get_to_with_size_atomic` | Cursor and destination remain unchanged |
+
+Atomic operations provide rollback. Concurrent access to one stream still requires external synchronization. Atomic destination reads require default construction and `noexcept` swap. Temporaries may allocate. Standard containers passed directly retain their allocator. Custom wrappers must ensure their members can be swapped safely.
+
+## Buffer lifetime
+
+- `stream` owns its storage. Refresh pointers and views after reallocation. `take_buffer()` transfers ownership, empties the stream and resets its position while retaining byte order.
+- `byte_view`, `byte_reader` and `byte_writer` borrow storage. Keep it alive at a stable address. The destination of `read(T&)` must be naturally aligned.
+
+## Byte utilities
+
+`stream::from_hex("01 34 12")` returns a byte vector you can pass to the `stream` constructor. `s.to_hex(true)` formats the entire buffer.
+
+The [escaping example](examples/escape_bytes.cpp) encodes `01 c0 02 db 03` as `01 db dc 02 db dd 03` and decodes it with the same rules. Unknown or incomplete escape sequences throw `byte_stream_error`.
+
+```cpp
+#include "byte_stream/byte_stream_utils.hpp"
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+int main() {
+    using utils = byte_stream::byte_stream_utils;
+    const std::array<utils::byte_escape_rule, 2> rules{ {
+        { 0xC0, { 0xDB, 0xDC } },
+        { 0xDB, { 0xDB, 0xDD } },
+    } };
+    const std::vector<std::uint8_t> data{0x01, 0xC0, 0x02, 0xDB, 0x03};
+    const auto encoded = utils::escape_bytes(data, rules);
+    const std::vector<std::uint8_t> expected{0x01, 0xDB, 0xDC, 0x02, 0xDB, 0xDD, 0x03};
+    return encoded == expected && utils::unescape_bytes(encoded, rules) == data ? 0 : 1;
+}
+```
 
 ## Examples and development
 
 - [Basic I/O](examples/basic.cpp), [handwritten protocol](examples/custom_protocol.cpp), [macros](examples/macro_generated.cpp).
 - [Behavior and binary encoding format](DESIGN.md) (Chinese): ownership, failure semantics, allocation, alignment, and encoding rules.
 - [Contributing](CONTRIBUTING.md) (Chinese): builds, tests, benchmarks, and change requirements.
+- [Unit tests](tests/), [fuzz targets](fuzz/), [benchmarks](benchmarks/) and [performance comparison](benchmarks/compare.py).
 
 ## Design references
 

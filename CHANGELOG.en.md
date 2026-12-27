@@ -14,3 +14,4 @@ Initial public release of byte_stream, a header-only C++17 binary protocol libra
 - Encode integers in either byte order, including nonstandard field widths and compact encodings.
 - Serialize standard containers and adapt custom types using ADL, codecs, or macros.
 - Escape and unescape byte sequences with configurable rules.
+- Added runnable examples for handling truncated input with atomic reads and for escaping and unescaping bytes.

@@ -117,7 +117,7 @@ ARM 交叉编译和 benchmark 冒烟测试在推送到 `master` 或手动运行 
 
 CI 从构建目录运行 `cmake -DCONFIG=Release -P ../../cmake/run-tests.cmake`（以 build/release 为例）。
 脚本检查发现的数量、GoogleTest 和独立测试，再执行整套 CTest。空目录、仅有示例和测试失败均返回非零。
-测试和示例同时启用时会运行五个示例，basic 的两行输出必须与 README 一致。
+测试和示例同时启用时会运行七个示例，basic 的两行输出必须与 README 一致。
 Linux 调试作业以全局 `-DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG` 构建测试和 GoogleTest，避免混用不同容器 ABI。
 用 `cmake -S cmake/consumer-smoke -B build/consumer` 配置独立消费者，构建后运行 consumer，检查默认接入。
 LCOV 采集时仅包含 `include/` 下的头文件，以避开测试宏生成的函数行号冲突。
