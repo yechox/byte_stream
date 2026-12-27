@@ -175,6 +175,9 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 - [贡献指南](CONTRIBUTING.md)：构建、测试、benchmark 和修改要求。
 
 ## 设计参考
+
 本项目的自定义类型扩展接口参考了 [nlohmann/json](https://github.com/nlohmann/json) 的设计思路，包括通过 ADL 查找转换函数，以及使用侵入式和非侵入式宏生成转换函数。
 
-[MIT 许可证](LICENSE)。
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。

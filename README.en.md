@@ -186,4 +186,6 @@ See the [fixed-buffer example](examples/fixed_buffer.cpp).
 The custom type extension interface in this project draws on the design of [nlohmann/json](https://github.com/nlohmann/json),
 including ADL-based lookup of conversion functions and intrusive and non-intrusive macros that generate conversion functions.
 
-[MIT license](LICENSE).
+## License
+
+This project is licensed under the [MIT License](LICENSE).
