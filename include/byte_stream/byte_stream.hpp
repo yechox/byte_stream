@@ -1264,7 +1264,10 @@ private:
 
     std::vector<uint8_t> buf_;
     mutable size_t pos_{ 0 };
-    mutable size_t read_depth_{ 0 };
+#if defined(__clang__)
+    [[maybe_unused]]
+#endif
+    size_t reserved_{ 0 }; // 保留原事务深度字段占用的空间，维持 stream 布局。
     endian endian_{ endian::little };
 
     static constexpr bool is_default_size(uint32_t n) noexcept {
@@ -1273,21 +1276,14 @@ private:
 
     template <typename Reader>
     void read_transaction(Reader&& reader) const {
-        if (read_depth_ != 0) {
-            reader();
-            return;
-        }
         const size_t old_pos = pos_;
-        ++read_depth_;
         try {
             reader();
         }
         catch (...) {
-            --read_depth_;
             pos_ = old_pos;
             throw;
         }
-        --read_depth_;
     }
 
     template <typename T, typename Reader>

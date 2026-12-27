@@ -160,6 +160,7 @@ void from_byte_stream(const byte_stream::stream& s, SampleRecord& p) {
 `get_to_atomic` 或 `get_to_with_size_atomic`；目标原子读取要求默认构造和 `noexcept` 交换。
 直接传入的标准容器保留其分配器。自定义包装类型须自行保证成员能与临时对象的对应成员安全交换。
 
+严格布尔字段应使用 `get<bool>()`。兼容接口 `get_compact<bool>()` 将非零的 compact 字节值视为真。
 固定 buffer 场景使用 `byte_io.hpp`：操作为 `noexcept`，返回 `byte_stream_errc`，`ok` 表示成功。
 调用者维护存储生命周期，`byte_reader::read(T&)` 的目标须自然对齐；见 [固定 buffer 示例](examples/fixed_buffer.cpp)。
 

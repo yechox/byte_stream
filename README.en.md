@@ -166,6 +166,7 @@ atomic destination reads require default construction and `noexcept` swapping.
 Standard containers passed directly retain their allocators. Custom wrappers must ensure that their
 members can safely swap with the corresponding members of the temporary object.
 
+Use `get<bool>()` for strict boolean fields. For compatibility, `get_compact<bool>()` treats nonzero compact uint8 values as true.
 For fixed buffers, use `byte_io.hpp`: operations are `noexcept` and return `byte_stream_errc`, with `ok`
 indicating success. The caller owns the storage; `byte_reader::read(T&)` requires an aligned destination.
 See the [fixed-buffer example](examples/fixed_buffer.cpp).
