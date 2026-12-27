@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(consumer LANGUAGES CXX)
 add_subdirectory(../.. byte_stream)
-foreach(option TESTS EXAMPLES BENCHMARKS)
+foreach(option TESTS EXAMPLES BENCHMARKS FUZZERS)
     if(BYTE_STREAM_BUILD_${option})
         message(FATAL_ERROR "Unexpected development option ${option}")
     endif()

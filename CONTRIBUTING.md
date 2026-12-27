@@ -52,6 +52,28 @@ Windows 多配置生成器手动构建加 `--config Release`，ctest 加 `-C Rel
 新增功能/修复补充针对性测试，覆盖往返、边界、大小端、嵌套、容量不足和失败后状态；解码变更补充畸形输入或属性测试。
 不要因失败删除测试；必要的旧断言变更必须解释原因。
 
+## 解码模糊测试
+
+`BYTE_STREAM_BUILD_FUZZERS` 默认关闭。使用带 libFuzzer、ASan 和 UBSan 的 clang++，
+以下命令从仓库根目录构建两个独立目标，并将语料和失败样本留在构建目录。
+
+```bash
+CXX=clang++ cmake -S . -B build/fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DBYTE_STREAM_BUILD_FUZZERS=ON -DBYTE_STREAM_BUILD_TESTS=OFF \
+  -DBYTE_STREAM_BUILD_EXAMPLES=OFF -DBYTE_STREAM_BUILD_BENCHMARKS=OFF
+cmake --build build/fuzz
+cd build/fuzz
+mkdir -p stream-corpus io-corpus
+./fuzz/fuzz_stream stream-corpus -max_len=4096 -max_total_time=30 -timeout=3 -rss_limit_mb=512
+./fuzz/fuzz_byte_io io-corpus -max_len=4096 -max_total_time=30 -timeout=3 -rss_limit_mb=512
+```
+
+两个入口将首字节用作控制字段，跳过空输入和超过 4096 字节的输入。
+`fuzz_stream` 检查整数、compact、最多 256 个复合元素的原子读取及转义工具。
+`fuzz_byte_io` 检查视图、读取失败后的游标和目标，以及容量恰好足够和少一个字节的写入。
+语料目录可以为空。复现时用对应目标直接读取失败文件，例如
+`./fuzz/fuzz_stream ./crash-实际哈希 -runs=1`。确认问题后将最小输入加入确定性回归测试。
+
 ## Benchmark
 
 热路径修改前后必须运行两组 Release benchmark；新增热路径同时补充用例：
