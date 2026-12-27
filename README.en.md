@@ -6,6 +6,8 @@ A header-only C++17 binary protocol codec with no third-party runtime dependenci
 Windows/Linux and embedded Linux. Supports both byte orders, nonstandard integer widths,
 compact integers, standard containers, and custom types through macros, ADL, or codecs.
 
+[Changelog](CHANGELOG.en.md)
+
 ## Choose an interface
 
 | Header | Purpose |
@@ -18,7 +20,9 @@ For fixed buffers or builds without exceptions, start with [fixed_buffer.cpp](ex
 
 ## Integration
 
-Add `include` to your header search path, or place the library in a `byte_stream/` subdirectory and add the following after defining your application target `your_target` (CMake 3.16+).
+Download `byte_stream-<version>.zip` or `byte_stream-<version>.tar.gz` from [Releases](https://github.com/yechox/byte_stream/releases), extract it, and add `include` to your header search path. Both archives contain only the headers and `LICENSE`.
+
+To use `add_subdirectory` with CMake 3.16+, place the full source tree in a `byte_stream/` subdirectory and add the following after defining your application target `your_target`.
 
 ```cmake
 add_subdirectory(byte_stream)

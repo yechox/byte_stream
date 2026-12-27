@@ -5,6 +5,8 @@
 仅头文件的 C++17 二进制协议编解码库，无第三方运行时依赖，面向 Windows/Linux 和嵌入式 Linux。
 支持大小端、非标准整数宽度、compact 整数、标准容器，以及宏/ADL/codec 自定义类型。
 
+[版本记录](CHANGELOG.md)
+
 ## 选择接口
 
 | 头文件 | 用途 |
@@ -17,7 +19,9 @@
 
 ## 接入
 
-将 `include` 加入头文件搜索路径即可。使用 CMake 3.16+ 时，假设库位于子目录 `byte_stream/`，在创建应用目标 `your_target` 后添加以下配置。
+从 [Releases](https://github.com/yechox/byte_stream/releases) 下载 `byte_stream-<版本>.zip` 或 `byte_stream-<版本>.tar.gz`，解压后将 `include` 加入头文件搜索路径。两个附件都只包含头文件和 `LICENSE`。
+
+如需使用 CMake 3.16+ 的 `add_subdirectory`，请将完整源码放在 `byte_stream/` 子目录中，在创建应用目标 `your_target` 后添加以下配置。
 
 ```cmake
 add_subdirectory(byte_stream)

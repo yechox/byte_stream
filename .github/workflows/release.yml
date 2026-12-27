@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    name: Verify and publish source release
+    name: Verify and publish header-only release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -35,33 +35,42 @@ jobs:
           base_tag_version=${tag_version%%-*}
           test -n "$package_version"
           test "$package_version" = "$base_tag_version"
+      - name: Generate bilingual release notes
+        shell: bash
+        run: bash .github/release-notes.sh "$GITHUB_REF_NAME" > release-notes.md
       - name: Build and test tagged source
         run: |
           cmake --build build/release --parallel 2
           (cd build/release && cmake -P ../../cmake/run-tests.cmake)
-      - name: Create reproducible source archives and checksums
+      - name: Create header-only archives and checksums
         shell: bash
         run: |
           mkdir -p dist
           archive_name=byte_stream-${GITHUB_REF_NAME#v}
-          git archive --format=tar --prefix="$archive_name/" HEAD | gzip -n > "dist/$archive_name.tar.gz"
-          git archive --format=zip --prefix="$archive_name/" --output="dist/$archive_name.zip" HEAD
+          git archive --format=tar --prefix="$archive_name/" HEAD include/ LICENSE | gzip -n > "dist/$archive_name.tar.gz"
+          git archive --format=zip --prefix="$archive_name/" --output="dist/$archive_name.zip" HEAD include/ LICENSE
           cd dist
           sha256sum "$archive_name.tar.gz" "$archive_name.zip" > SHA256SUMS
-      - name: Verify generated source archive offline
+      - name: Verify both header-only archives offline
         shell: bash
         run: |
           archive_name=byte_stream-${GITHUB_REF_NAME#v}
-          mkdir archive-smoke
-          tar -xzf "dist/$archive_name.tar.gz" -C archive-smoke
-          cmake -S "archive-smoke/$archive_name" -B build/archive-smoke \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBYTE_STREAM_BUILD_TESTS=ON \
-            -DBYTE_STREAM_BUILD_EXAMPLES=ON \
-            -DBYTE_STREAM_BUILD_BENCHMARKS=OFF \
-            -DBYTE_STREAM_WARNINGS_AS_ERRORS=ON
-          cmake --build build/archive-smoke --parallel 2
-          (cd build/archive-smoke && cmake -P ../../cmake/run-tests.cmake)
+          (cd dist && sha256sum -c SHA256SUMS)
+          mkdir -p archive-smoke/{tar,zip}
+          tar -xzf "dist/$archive_name.tar.gz" -C archive-smoke/tar
+          (cd archive-smoke/zip && cmake -E tar xf "../../dist/$archive_name.zip")
+          git ls-tree -r --name-only HEAD -- include/ LICENSE | sed "s|^|$archive_name/|" | sort > archive-smoke/expected
+          for dir in archive-smoke/{tar,zip}; do
+            (cd "$dir" && find . -type f -printf '%P\n' | sort) > archive-smoke/actual
+            diff -u archive-smoke/expected archive-smoke/actual
+            headers="$dir/$archive_name/include"
+            cmp LICENSE "$dir/$archive_name/LICENSE"
+            diff -r include "$headers"
+            g++ -std=c++17 -I"$headers" examples/basic.cpp -o "$dir/basic"
+            "$dir/basic"
+            g++ -std=c++17 -fno-exceptions -I"$headers" examples/fixed_buffer.cpp -o "$dir/fixed_buffer"
+            "$dir/fixed_buffer"
+          done
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,9 +78,10 @@ jobs:
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
           else
             gh release create "$GITHUB_REF_NAME" dist/* \
               --verify-tag \
-              --generate-notes \
+              --notes-file release-notes.md \
               --title "byte_stream $GITHUB_REF_NAME"
           fi
