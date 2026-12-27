@@ -90,6 +90,9 @@ Windows 多配置输出通常位于 `build/release/benchmarks/Release/*.exe`。
 
 ## CI 验证
 
+覆盖率报告在推送到 `master` 或提交以 `master` 为目标的 PR 时生成。
+ARM 交叉编译和 benchmark 冒烟测试在推送到 `master` 或手动运行 CI 时执行。
+
 CI 从构建目录运行 `cmake -DCONFIG=Release -P ../../cmake/run-tests.cmake`（以 build/release 为例）。
 脚本检查发现的数量、GoogleTest 和独立测试，再执行整套 CTest。空目录、仅有示例和测试失败均返回非零。
 测试和示例同时启用时会运行五个示例，basic 的两行输出必须与 README 一致。

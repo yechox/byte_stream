@@ -113,7 +113,7 @@ jobs:
 
   embedded-cross-compile:
     name: ${{ matrix.name }} / no exceptions / no RTTI
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -147,7 +147,7 @@ jobs:
 
   benchmark-smoke:
     name: Release benchmark smoke test
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
