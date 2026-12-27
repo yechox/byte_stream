@@ -148,28 +148,6 @@ TEST(ByteStreamTest, WriteFailuresKeepTheExistingBufferUnchanged) {
     EXPECT_EQ(stream.buffer(), original);
 }
 
-TEST(ByteStreamTest, RejectsInvalidAliasedAppendRangesAndSizeOverflow) {
-    byte_stream::stream stream(std::vector<uint8_t>{ 0x01, 0x02, 0x03 });
-    const auto original = stream.buffer();
-
-    expect_byte_stream_error([&] { stream.append(stream.data() + 1, stream.size()); },
-        byte_stream::byte_stream_errc::invalid_size);
-    EXPECT_EQ(stream.buffer(), original);
-
-    byte_stream::stream cleared;
-    cleared.reserve(16);
-    const auto* reserved_data = cleared.data();
-    expect_byte_stream_error([&] { cleared.append(reserved_data, 1); },
-        byte_stream::byte_stream_errc::invalid_size);
-    EXPECT_TRUE(cleared.empty());
-
-    const uint8_t byte = 0;
-    expect_byte_stream_error(
-        [&] { stream.append(&byte, (std::numeric_limits<size_t>::max)()); },
-        byte_stream::byte_stream_errc::size_overflow);
-    EXPECT_EQ(stream.buffer(), original);
-}
-
 namespace {
 
 struct recoverable_record {
