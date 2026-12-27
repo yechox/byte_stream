@@ -10,7 +10,7 @@ add_subdirectory(
 )
 
 add_executable(byte_stream_tests
-    stream.cpp serialization.cpp custom_types.cpp error_handling.cpp utils.cpp
+    stream.cpp serialization.cpp custom_types.cpp error_handling.cpp utils.cpp wire_format.cpp
     atomic_allocator.cpp property_tests.cpp byte_io.cpp macro_limits.cpp packed.cpp
 )
 target_link_libraries(byte_stream_tests PRIVATE byte_stream::byte_stream GTest::gtest_main)
