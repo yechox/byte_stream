@@ -59,7 +59,5 @@ cmake_install.cmake
 Makefile
 _deps/
 
-# ai
-.agents/
-
-.codegraph
+.codegraph/
+openspec/
