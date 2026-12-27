@@ -33,8 +33,10 @@ jobs:
       - name: Capture project coverage
         shell: bash
         run: |
-          lcov --branch-coverage --capture --directory build/coverage --output-file coverage-all.info --ignore-errors mismatch
-          lcov --branch-coverage --extract coverage-all.info '${{ github.workspace }}/include/*' --output-file coverage.info --ignore-errors unused
+          # Filter before LCOV validates function ranges in generated GoogleTest code.
+          lcov --branch-coverage --capture --directory build/coverage \
+            --include "$GITHUB_WORKSPACE/include/*" --rc geninfo_unexecuted_blocks=1 \
+            --output-file coverage.info
           lcov --branch-coverage --summary coverage.info 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           genhtml --branch-coverage coverage.info --output-directory coverage-html
       - name: Upload HTML report

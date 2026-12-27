@@ -98,4 +98,6 @@ CI 从构建目录运行 `cmake -DCONFIG=Release -P ../../cmake/run-tests.cmake`
 测试和示例同时启用时会运行五个示例，basic 的两行输出必须与 README 一致。
 Linux 调试作业以全局 `-DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG` 构建测试和 GoogleTest，避免混用不同容器 ABI。
 用 `cmake -S cmake/consumer-smoke -B build/consumer` 配置独立消费者，构建后运行 consumer，检查默认接入。
+LCOV 采集时仅包含 `include/` 下的头文件，以避开测试宏生成的函数行号冲突。
+使用 `geninfo_unexecuted_blocks=1` 将 gcov 标记为未执行的代码块按零次命中统计。
 Coverage 作业在摘要和 HTML 报告中展示 include 下的行、分支覆盖率，报告保留 14 天。
