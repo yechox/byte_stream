@@ -1,6 +1,8 @@
 #include "byte_stream/byte_stream.hpp"
 
 #include <gtest/gtest.h>
+#include <list>
+#include <limits>
 #include <memory_resource>
 #include <unordered_set>
 
@@ -10,10 +12,11 @@ class tracking_resource final : public std::pmr::memory_resource {
 public:
     std::unordered_set<void*> live;
     bool reject = false;
+    size_t allocation_limit = (std::numeric_limits<size_t>::max)();
 
 private:
     void* do_allocate(size_t bytes, size_t alignment) override {
-        if (reject) {
+        if (reject || live.size() >= allocation_limit) {
             throw std::bad_alloc();
         }
         auto* ptr = std::pmr::new_delete_resource()->allocate(bytes, alignment);
@@ -132,6 +135,30 @@ TEST(AtomicAllocator, FailurePreservesDestinationAndPosition) {
         EXPECT_EQ(output, (std::pmr::vector<uint8_t>{42, 43}));
         EXPECT_EQ(input.position(), input.size());
     }
+}
+
+TEST(AtomicAllocator, PartialListAllocationIsReleasedBeforeRetry) {
+    tracking_resource pool;
+    {
+        std::pmr::list<uint8_t> output({7}, &pool);
+        const auto original = pool.live;
+        // Allow the temporary list to allocate before rejecting a later node.
+        pool.allocation_limit = original.size() + 2;
+        byte_stream::stream input(std::vector<uint8_t>{0, 4, 1, 2, 3, 4});
+        ASSERT_TRUE(input.seek(1));
+        EXPECT_THROW(input.get_to_with_size_atomic(output, 4), std::bad_alloc);
+        EXPECT_EQ(pool.live, original);
+        EXPECT_EQ(input.position(), 1u);
+        ASSERT_EQ(output.size(), 1u);
+        EXPECT_EQ(output.front(), 7);
+        EXPECT_EQ(output.get_allocator().resource(), &pool);
+
+        pool.allocation_limit = (std::numeric_limits<size_t>::max)();
+        input.get_to_with_size_atomic(output, 4);
+        EXPECT_EQ(output, (std::pmr::list<uint8_t>{1, 2, 3, 4}));
+        EXPECT_TRUE(input.eof());
+    }
+    EXPECT_TRUE(pool.live.empty());
 }
 
 } // namespace

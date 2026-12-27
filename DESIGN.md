@@ -116,7 +116,7 @@ Compact 只接受最短规范编码，拒绝未终止、超过 64 位、超出�
 复合值内的动态容器不会自动改变编码方式；variant 的动态容器备选项必须显式使用
 `length_prefixed<Container, MaxCount>`，其他需要自描述边界的复合值同样应使用此包装。
 
-以下黄金向量的空格仅用于阅读；更多可执行向量见 [tests/main.cpp](tests/main.cpp)。
+以下黄金向量的空格仅用于阅读；更多可执行向量见 [序列化测试](tests/serialization.cpp)。
 
 | 操作 | 字节序 | 字节 |
 | --- | --- | --- |

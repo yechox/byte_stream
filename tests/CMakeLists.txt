@@ -9,7 +9,10 @@ add_subdirectory(
     EXCLUDE_FROM_ALL
 )
 
-add_executable(byte_stream_tests main.cpp error_handling.cpp atomic_allocator.cpp property_tests.cpp byte_io.cpp macro_limits.cpp packed.cpp)
+add_executable(byte_stream_tests
+    stream.cpp serialization.cpp custom_types.cpp error_handling.cpp utils.cpp
+    atomic_allocator.cpp property_tests.cpp byte_io.cpp macro_limits.cpp packed.cpp
+)
 target_link_libraries(byte_stream_tests PRIVATE byte_stream::byte_stream GTest::gtest_main)
 byte_stream_configure_development_target(byte_stream_tests)
 
@@ -37,3 +40,8 @@ add_executable(byte_stream_adjacent_allocations adjacent_allocations.cpp)
 target_link_libraries(byte_stream_adjacent_allocations PRIVATE byte_stream::byte_stream)
 byte_stream_configure_development_target(byte_stream_adjacent_allocations)
 add_test(NAME byte_stream_adjacent_allocations COMMAND byte_stream_adjacent_allocations)
+
+add_executable(byte_stream_header_types header_types.cpp)
+target_link_libraries(byte_stream_header_types PRIVATE byte_stream::byte_stream)
+byte_stream_configure_development_target(byte_stream_header_types)
+add_test(NAME byte_stream_header_types COMMAND byte_stream_header_types)
